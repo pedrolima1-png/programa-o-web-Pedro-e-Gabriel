@@ -1,0 +1,24 @@
+{
+  "countries": [
+    {"id": 1, "name": "United States"},
+    {"id": 2, "name": "United Kingdom"},
+    {"id": 3, "name": "Brazil"}
+  ],
+  "themes": [
+    {"id": 1, "name": "Adventure"},
+    {"id": 2, "name": "Friendship"},
+    {"id": 3, "name": "Science Fiction"}
+  ],
+  "authors": [
+    {"id": 1, "name": "George Orwell", "countryId": 2, "birthDate": "1903-06-25", "deathDate": "1950-01-21"},
+    {"id": 2, "name": "Machado de Assis", "countryId": 3, "birthDate": "1839-06-21", "deathDate": "1908-09-29"}
+  ],
+  "books": [
+    {"id": 1, "title": "1984", "authorIds": [1], "publicationYear": 1949, "form": "Novel", "mode": "Prose", "content": "Fiction", "themeIds": [3]},
+    {"id": 2, "title": "Dom Casmurro", "authorIds": [2], "publicationYear": 1899, "form": "Novel", "mode": "Prose", "content": "Fiction", "themeIds": [2]}
+  ],
+  "readings": [
+    {"id": 1, "bookId": 1, "status": "Read", "yearRead": 2024, "grade": 9, "recommendedBy": "Teacher", "priority": null, "notes": "Classic dystopian novel."},
+    {"id": 2, "bookId": 2, "status": "Want to read", "yearRead": null, "grade": null, "recommendedBy": null, "priority": "High", "notes": ""}
+  ]
+}

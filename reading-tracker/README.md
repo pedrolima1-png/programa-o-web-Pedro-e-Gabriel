@@ -17,5 +17,5 @@ Aplicação full-stack para gerenciamento de leituras, livros, autores, países 
 ### Passo a passo
 1. Clone o repositório e acesse a pasta do projeto Spring Boot:
    ```bash
-   git clone [https://github.com/](https://github.com/)[SEU_USUARIO]/programa-o-web-Pedro-e-Gabriel.git
+   git clone [https://github.com/](https://github.com/)pedro-lima1/programa-o-web-Pedro-e-Gabriel.git
    cd programa-o-web-Pedro-e-Gabriel/reading-tracker/reading-tracker

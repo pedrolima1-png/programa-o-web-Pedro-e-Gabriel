@@ -1,8 +1,11 @@
 import * as store from "./store.js";
 import { FORMS, MODES, CONTENTS, STATUSES, PRIORITIES } from "./validation.js";
+import { TEXTS } from "./i18n.js";
 
 let cache = { countries: [], authors: [], themes: [], books: [], readings: [] };
 let sortState = { column: "yearRead", direction: "desc" };
+let previousReadingStatus = "Want to read";
+let previousInitStatus = "Want to read";
 
 document.addEventListener("DOMContentLoaded", async () => {
   try {
@@ -11,13 +14,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     bindEvents();
     await refreshAll();
   } catch (error) {
-    showAlert(error.message, "error");
+    showAlert(error.message || "Initialization failed.", "error");
   }
 });
 
 async function refreshAll() {
   const [countries, authors, themes, books, readings] = await Promise.all([
-    store.getCountries(), store.getAuthors(), store.getThemes(), store.getBooks(), store.getReadings()
+    store.getCountries(),
+    store.getAuthors(),
+    store.getThemes(),
+    store.getBooks(),
+    store.getReadings()
   ]);
   cache = { countries, authors, themes, books, readings };
   renderReadings();
@@ -26,13 +33,13 @@ async function refreshAll() {
 }
 
 function populateStaticSelects() {
-  fillSelect("book-form", FORMS, "-- Select Form --");
-  fillSelect("book-mode", MODES, "-- Select Mode --");
-  fillSelect("book-content", CONTENTS, "-- Select Content --");
+  fillSelect("book-form", FORMS, TEXTS.selectForm);
+  fillSelect("book-mode", MODES, TEXTS.selectMode);
+  fillSelect("book-content", CONTENTS, TEXTS.selectContent);
   fillSelect("init-reading-status", STATUSES, null);
-  fillSelect("init-reading-priority", PRIORITIES, "-- None --");
+  fillSelect("init-reading-priority", PRIORITIES, TEXTS.selectNone);
   fillSelect("reading-status", STATUSES, null);
-  fillSelect("reading-priority", PRIORITIES, "-- None --");
+  fillSelect("reading-priority", PRIORITIES, TEXTS.selectNone);
 }
 
 function fillSelect(id, options, placeholder) {
@@ -51,16 +58,23 @@ function bindEvents() {
       document.getElementById(`view-${button.dataset.view}`).classList.remove("hidden");
     });
   });
+
   document.querySelectorAll("[data-close]").forEach((button) => {
     button.addEventListener("click", () => document.getElementById(button.dataset.close).close());
   });
+
   document.getElementById("btn-reset-data").addEventListener("click", async () => {
-    if (confirm("Restore the original seed data and delete all changes?")) {
-      await store.resetData();
-      await refreshAll();
-      showAlert("Data restored.", "success");
+    if (confirm(TEXTS.confirmReset)) {
+      try {
+        await store.resetData();
+        await refreshAll();
+        showAlert(TEXTS.alertDataRestored, "success");
+      } catch (error) {
+        showAlert(error.message, "error");
+      }
     }
   });
+
   document.querySelectorAll("th.sortable").forEach((header) => {
     header.addEventListener("click", () => {
       const column = header.dataset.sort;
@@ -75,16 +89,25 @@ function bindEvents() {
 
   document.getElementById("btn-new-author").addEventListener("click", () => openAuthorModal());
   document.getElementById("form-author").addEventListener("submit", saveAuthor);
+
   document.getElementById("btn-new-book").addEventListener("click", () => openBookModal());
   document.getElementById("form-book").addEventListener("submit", saveBook);
   document.getElementById("btn-add-theme").addEventListener("click", addTheme);
   document.getElementById("include-first-reading").addEventListener("change", (event) => {
     document.getElementById("first-reading-fields").classList.toggle("hidden", !event.target.checked);
   });
+
   document.getElementById("btn-new-reading").addEventListener("click", () => openReadingModal());
   document.getElementById("form-reading").addEventListener("submit", saveReading);
-  document.getElementById("reading-status").addEventListener("change", applyReadingRules);
-  document.getElementById("init-reading-status").addEventListener("change", (event) => applyReadingRules(event.target.value, "init-reading"));
+
+  document.getElementById("reading-status").addEventListener("change", (event) => {
+    handleStatusChange(event.target, "reading");
+  });
+
+  document.getElementById("init-reading-status").addEventListener("change", (event) => {
+    handleStatusChange(event.target, "init-reading");
+  });
+
   document.getElementById("btn-details-add-reading").addEventListener("click", () => {
     const details = document.getElementById("modal-book-details");
     if (details.open) details.close();
@@ -101,52 +124,94 @@ function showAlert(message, type = "success") {
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";
-  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function clearErrors(prefix) {
-  document.querySelectorAll(`[id^="err-${prefix}-"]`).forEach((element) => element.textContent = "");
-}
-
-function displayErrors(error, prefix) {
-  clearErrors(prefix);
-  if (!error.errors) {
-    showAlert(error.message, "error");
-    return;
-  }
-  error.errors.forEach((item) => {
-    const element = document.getElementById(`err-${prefix}-${item.field}`);
-    if (element) element.textContent = item.message;
+  document.querySelectorAll(`[id^="err-${prefix}-"]`).forEach((element) => {
+    element.textContent = "";
   });
 }
 
-function getBook(id) { return cache.books.find((book) => book.id === id); }
+function displayErrors(error, defaultPrefix) {
+  clearErrors(defaultPrefix);
+  if (!error.errors || !error.errors.length) {
+    showAlert(error.message || "Operation failed.", "error");
+    return;
+  }
+  error.errors.forEach((item) => {
+    const target =
+      document.getElementById(`err-${defaultPrefix}-${item.field}`) ||
+      document.getElementById(`err-book-${item.field}`) ||
+      document.getElementById(`err-init-${item.field}`);
+    if (target) {
+      target.textContent = item.message;
+    } else {
+      showAlert(item.message, "error");
+    }
+  });
+}
+
+function getBook(id) {
+  return cache.books.find((book) => book.id === id);
+}
+
 function getAuthorNames(ids = []) {
   return ids.map((id) => cache.authors.find((author) => author.id === id)?.name).filter(Boolean).join(", ") || "-";
 }
+
 function getThemeNames(ids = []) {
   return ids.map((id) => cache.themes.find((theme) => theme.id === id)?.name).filter(Boolean).join(", ") || "-";
 }
-function formatYear(year) { return year === null || year === undefined ? "-" : (year < 0 ? `${Math.abs(year)} BC` : String(year)); }
+
+function formatYear(year) {
+  return year === null || year === undefined ? "-" : (year < 0 ? `${Math.abs(year)} BC` : String(year));
+}
+
+function isMissingSortValue(value) {
+  return value === null || value === undefined || value === "" || value === "-";
+}
 
 function renderReadings() {
   const tbody = document.getElementById("tbody-readings");
   tbody.innerHTML = "";
+
   const readings = [...cache.readings].sort((a, b) => {
     let aValue = a[sortState.column];
     let bValue = b[sortState.column];
+
     if (sortState.column === "title") {
-      aValue = getBook(a.bookId)?.title || "";
-      bValue = getBook(b.bookId)?.title || "";
+      aValue = getBook(a.bookId)?.title || null;
+      bValue = getBook(b.bookId)?.title || null;
     } else if (sortState.column === "authors") {
-      aValue = getAuthorNames(getBook(a.bookId)?.authorIds);
-      bValue = getAuthorNames(getBook(b.bookId)?.authorIds);
+      const aNames = getAuthorNames(getBook(a.bookId)?.authorIds);
+      const bNames = getAuthorNames(getBook(b.bookId)?.authorIds);
+      aValue = aNames === "-" ? null : aNames;
+      bValue = bNames === "-" ? null : bNames;
     }
-    if (aValue === null || aValue === undefined) aValue = "";
-    if (bValue === null || bValue === undefined) bValue = "";
-    const comparison = typeof aValue === "number" ? aValue - bValue : String(aValue).localeCompare(String(bValue));
-    return sortState.direction === "asc" ? comparison : -comparison;
+
+    const aMissing = isMissingSortValue(aValue);
+    const bMissing = isMissingSortValue(bValue);
+
+    if (aMissing && bMissing) return a.id - b.id;
+    if (aMissing) return 1;
+    if (bMissing) return -1;
+
+    const comparison = typeof aValue === "number"
+      ? aValue - bValue
+      : String(aValue).localeCompare(String(bValue));
+
+    if (comparison !== 0) {
+      return sortState.direction === "asc" ? comparison : -comparison;
+    }
+
+    return a.id - b.id;
   });
+
   readings.forEach((reading) => {
     const book = getBook(reading.bookId);
     const row = document.createElement("tr");
@@ -157,14 +222,18 @@ function renderReadings() {
       <td>${reading.yearRead ?? "-"}</td>
       <td>${reading.grade ?? "-"}</td>
       <td class="actions-cell">
-        <button type="button" class="btn btn-sm btn-secondary edit-reading">Edit</button>
-        <button type="button" class="btn btn-sm btn-danger delete-reading">Delete</button>
+        <button type="button" class="btn btn-sm btn-secondary edit-reading">${TEXTS.btnEdit}</button>
+        <button type="button" class="btn btn-sm btn-danger delete-reading">${TEXTS.btnDelete}</button>
       </td>`;
     row.querySelector(".edit-reading").addEventListener("click", () => openReadingModal(reading));
     row.querySelector(".delete-reading").addEventListener("click", async () => {
-      if (confirm("Delete this reading entry?")) {
-        await store.deleteReading(reading.id);
-        await refreshAll();
+      if (confirm(TEXTS.confirmDeleteReading)) {
+        try {
+          await store.deleteReading(reading.id);
+          await refreshAll();
+        } catch (error) {
+          showAlert(error.message, "error");
+        }
       }
     });
     tbody.appendChild(row);
@@ -177,12 +246,25 @@ function renderAuthors() {
   [...cache.authors].sort((a, b) => a.name.localeCompare(b.name)).forEach((author) => {
     const country = cache.countries.find((item) => item.id === author.countryId);
     const row = document.createElement("tr");
-    row.innerHTML = `<td><strong>${escapeHtml(author.name)}</strong></td><td>${escapeHtml(country?.name || "-")}</td><td>${author.birthDate || "-"}</td><td>${author.deathDate || "-"}</td><td class="actions-cell"><button type="button" class="btn btn-sm btn-secondary edit-author">Edit</button><button type="button" class="btn btn-sm btn-danger delete-author">Delete</button></td>`;
+    row.innerHTML = `
+      <td><strong>${escapeHtml(author.name)}</strong></td>
+      <td>${escapeHtml(country?.name || "-")}</td>
+      <td>${author.birthDate || "-"}</td>
+      <td>${author.deathDate || "-"}</td>
+      <td class="actions-cell">
+        <button type="button" class="btn btn-sm btn-secondary edit-author">${TEXTS.btnEdit}</button>
+        <button type="button" class="btn btn-sm btn-danger delete-author">${TEXTS.btnDelete}</button>
+      </td>`;
     row.querySelector(".edit-author").addEventListener("click", () => openAuthorModal(author));
     row.querySelector(".delete-author").addEventListener("click", async () => {
-      if (!confirm(`Delete author "${author.name}"?`)) return;
-      try { await store.deleteAuthor(author.id); await refreshAll(); showAlert("Author deleted.", "success"); }
-      catch (error) { showAlert(error.message, "error"); }
+      if (!confirm(TEXTS.confirmDeleteAuthor(author.name))) return;
+      try {
+        await store.deleteAuthor(author.id);
+        await refreshAll();
+        showAlert(TEXTS.alertAuthorDeleted, "success");
+      } catch (error) {
+        showAlert(error.message, "error");
+      }
     });
     tbody.appendChild(row);
   });
@@ -191,9 +273,11 @@ function renderAuthors() {
 function openAuthorModal(author = null) {
   clearErrors("author");
   const select = document.getElementById("author-country");
-  select.innerHTML = '<option value="">-- Unknown / None --</option>';
-  [...cache.countries].sort((a, b) => a.name.localeCompare(b.name)).forEach((country) => select.add(new Option(country.name, country.id)));
-  document.getElementById("modal-author-title").textContent = author ? "Edit Author" : "Add Author";
+  select.innerHTML = `<option value="">${TEXTS.selectUnknownCountry}</option>`;
+  [...cache.countries].sort((a, b) => a.name.localeCompare(b.name)).forEach((country) => {
+    select.add(new Option(country.name, country.id));
+  });
+  document.getElementById("modal-author-title").textContent = author ? TEXTS.modalEditAuthor : TEXTS.modalAddAuthor;
   document.getElementById("author-id").value = author?.id || "";
   document.getElementById("author-name").value = author?.name || "";
   select.value = author?.countryId || "";
@@ -216,8 +300,10 @@ async function saveAuthor(event) {
     await store.saveAuthor(data);
     document.getElementById("modal-author").close();
     await refreshAll();
-    showAlert("Author saved.", "success");
-  } catch (error) { displayErrors(error, "author"); }
+    showAlert(TEXTS.alertAuthorSaved, "success");
+  } catch (error) {
+    displayErrors(error, "author");
+  }
 }
 
 function renderBooks() {
@@ -227,12 +313,29 @@ function renderBooks() {
     const classification = [book.form, book.mode, book.content].filter(Boolean).join(" · ") || "-";
     const count = cache.readings.filter((reading) => reading.bookId === book.id).length;
     const row = document.createElement("tr");
-    row.innerHTML = `<td><strong>${escapeHtml(book.title)}</strong></td><td>${escapeHtml(getAuthorNames(book.authorIds))}</td><td>${formatYear(book.publicationYear)}</td><td>${escapeHtml(classification)}</td><td>${escapeHtml(getThemeNames(book.themeIds))}</td><td>${count}</td><td class="actions-cell"><button type="button" class="btn btn-sm btn-primary view-book">View</button><button type="button" class="btn btn-sm btn-secondary edit-book">Edit</button><button type="button" class="btn btn-sm btn-danger delete-book">Delete</button></td>`;
+    row.innerHTML = `
+      <td><strong>${escapeHtml(book.title)}</strong></td>
+      <td>${escapeHtml(getAuthorNames(book.authorIds))}</td>
+      <td>${formatYear(book.publicationYear)}</td>
+      <td>${escapeHtml(classification)}</td>
+      <td>${escapeHtml(getThemeNames(book.themeIds))}</td>
+      <td>${count}</td>
+      <td class="actions-cell">
+        <button type="button" class="btn btn-sm btn-primary view-book">${TEXTS.btnView}</button>
+        <button type="button" class="btn btn-sm btn-secondary edit-book">${TEXTS.btnEdit}</button>
+        <button type="button" class="btn btn-sm btn-danger delete-book">${TEXTS.btnDelete}</button>
+      </td>`;
     row.querySelector(".view-book").addEventListener("click", () => openBookDetails(book.id));
     row.querySelector(".edit-book").addEventListener("click", () => openBookModal(book));
     row.querySelector(".delete-book").addEventListener("click", async () => {
-      if (confirm(`Delete "${book.title}" and its ${count} reading(s)?`)) {
-        await store.deleteBook(book.id); await refreshAll(); showAlert("Book deleted.", "success");
+      if (confirm(TEXTS.confirmDeleteBook(book.title, count))) {
+        try {
+          await store.deleteBook(book.id);
+          await refreshAll();
+          showAlert(TEXTS.alertBookDeleted, "success");
+        } catch (error) {
+          showAlert(error.message, "error");
+        }
       }
     });
     tbody.appendChild(row);
@@ -247,6 +350,7 @@ function populateBookSelects(authorIds = [], themeIds = []) {
     option.selected = authorIds.includes(author.id);
     authors.add(option);
   });
+
   const themes = document.getElementById("book-themes");
   themes.innerHTML = "";
   [...cache.themes].sort((a, b) => a.name.localeCompare(b.name)).forEach((theme) => {
@@ -259,7 +363,7 @@ function populateBookSelects(authorIds = [], themeIds = []) {
 function openBookModal(book = null) {
   clearErrors("book");
   clearErrors("init");
-  document.getElementById("modal-book-title").textContent = book ? "Edit Book" : "Add Book";
+  document.getElementById("modal-book-title").textContent = book ? TEXTS.modalEditBook : TEXTS.modalAddBook;
   document.getElementById("book-id").value = book?.id || "";
   document.getElementById("book-title").value = book?.title || "";
   document.getElementById("book-year").value = book?.publicationYear ?? "";
@@ -267,6 +371,7 @@ function openBookModal(book = null) {
   document.getElementById("book-mode").value = book?.mode || "";
   document.getElementById("book-content").value = book?.content || "";
   populateBookSelects(book?.authorIds || [], book?.themeIds || []);
+
   const section = document.getElementById("first-reading-section");
   section.classList.toggle("hidden", Boolean(book));
   if (!book) {
@@ -278,6 +383,8 @@ function openBookModal(book = null) {
     document.getElementById("init-reading-priority").value = "";
     document.getElementById("init-reading-rec").value = "";
     document.getElementById("init-reading-notes").value = "";
+    previousInitStatus = "Want to read";
+    applyReadingRules("Want to read", "init-reading", false);
   }
   document.getElementById("modal-book").showModal();
 }
@@ -292,7 +399,9 @@ async function addTheme() {
       [...document.getElementById("book-themes").selectedOptions].map((option) => Number(option.value)).concat(theme.id)
     );
     input.value = "";
-  } catch (error) { showAlert(error.message, "error"); }
+  } catch (error) {
+    showAlert(error.message, "error");
+  }
 }
 
 async function saveBook(event) {
@@ -317,8 +426,10 @@ async function saveBook(event) {
     await store.saveBook(data, initial);
     document.getElementById("modal-book").close();
     await refreshAll();
-    showAlert("Book saved.", "success");
-  } catch (error) { displayErrors(error, initial ? "init" : "book"); }
+    showAlert(TEXTS.alertBookSaved, "success");
+  } catch (error) {
+    displayErrors(error, "book");
+  }
 }
 
 function getInitialReadingData() {
@@ -335,32 +446,62 @@ function getInitialReadingData() {
 function openReadingModal(reading = null, bookId = null) {
   clearErrors("reading");
   const select = document.getElementById("reading-book");
-  select.innerHTML = '<option value="">-- Select Book --</option>';
-  [...cache.books].sort((a, b) => a.title.localeCompare(b.title)).forEach((book) => select.add(new Option(book.title, book.id)));
-  document.getElementById("modal-reading-title").textContent = reading ? "Edit Reading" : "Add Reading";
+  select.innerHTML = `<option value="">${TEXTS.selectBook}</option>`;
+  [...cache.books].sort((a, b) => a.title.localeCompare(b.title)).forEach((book) => {
+    select.add(new Option(book.title, book.id));
+  });
+  document.getElementById("modal-reading-title").textContent = reading ? TEXTS.modalEditReading : TEXTS.modalAddReading;
   document.getElementById("reading-id").value = reading?.id || "";
   select.value = reading?.bookId || bookId || "";
-  document.getElementById("reading-status").value = reading?.status || "Want to read";
+  const status = reading?.status || "Want to read";
+  document.getElementById("reading-status").value = status;
   document.getElementById("reading-year").value = reading?.yearRead ?? "";
   document.getElementById("reading-grade").value = reading?.grade ?? "";
   document.getElementById("reading-priority").value = reading?.priority || "";
   document.getElementById("reading-rec").value = reading?.recommendedBy || "";
   document.getElementById("reading-notes").value = reading?.notes || "";
-  applyReadingRules(document.getElementById("reading-status").value, "reading");
+  previousReadingStatus = status;
+  applyReadingRules(status, "reading", false);
   document.getElementById("modal-reading").showModal();
 }
 
-function applyReadingRules(status, prefix = "reading") {
+function handleStatusChange(selectElement, prefix) {
+  const newStatus = selectElement.value;
+  const prevStatus = prefix === "reading" ? previousReadingStatus : previousInitStatus;
+  const ok = applyReadingRules(newStatus, prefix, true);
+  if (!ok) {
+    selectElement.value = prevStatus;
+    return;
+  }
+  if (prefix === "reading") {
+    previousReadingStatus = newStatus;
+  } else {
+    previousInitStatus = newStatus;
+  }
+}
+
+function applyReadingRules(status, prefix = "reading", askConfirmation = false) {
   const year = document.getElementById(`${prefix}-year`);
   const grade = document.getElementById(`${prefix}-grade`);
   const priority = document.getElementById(`${prefix}-priority`);
-  const canRead = status === "Read" || status === "Abandoned";
-  year.disabled = status !== "Read" && status !== "Abandoned";
-  grade.disabled = !canRead;
+
+  const allowsYearAndGrade = status === "Read" || status === "Abandoned";
+  const hasExistingYearOrGrade = year.value.trim() !== "" || grade.value.trim() !== "";
+
+  if (!allowsYearAndGrade && hasExistingYearOrGrade && askConfirmation) {
+    if (!confirm(TEXTS.confirmClearYearGrade)) {
+      return false;
+    }
+  }
+
+  year.disabled = !allowsYearAndGrade;
+  grade.disabled = !allowsYearAndGrade;
   priority.disabled = status !== "Want to read";
+
   if (year.disabled) year.value = "";
   if (grade.disabled) grade.value = "";
   if (priority.disabled) priority.value = "";
+  return true;
 }
 
 async function saveReading(event) {
@@ -380,8 +521,10 @@ async function saveReading(event) {
     await store.saveReading(data);
     document.getElementById("modal-reading").close();
     await refreshAll();
-    showAlert("Reading saved.", "success");
-  } catch (error) { displayErrors(error, "reading"); }
+    showAlert(TEXTS.alertReadingSaved, "success");
+  } catch (error) {
+    displayErrors(error, "reading");
+  }
 }
 
 function openBookDetails(bookId) {
@@ -397,6 +540,8 @@ function openBookDetails(bookId) {
     <p><strong>Publication year:</strong> ${formatYear(book.publicationYear)}</p>
     <p><strong>Themes:</strong> ${escapeHtml(getThemeNames(book.themeIds))}</p>
     <h4 style="margin-top:1rem">Readings</h4>
-    ${readings.length ? readings.map((reading) => `<p>${escapeHtml(reading.status)}${reading.yearRead ? ` — ${reading.yearRead}` : ""}${reading.grade !== null ? ` — grade ${reading.grade}` : ""}</p>`).join("") : "<p>No readings yet.</p>"}`;
+    ${readings.length
+      ? readings.map((reading) => `<p>${escapeHtml(reading.status)}${reading.yearRead ? ` — ${reading.yearRead}` : ""}${reading.grade !== null ? ` — grade ${reading.grade}` : ""}</p>`).join("")
+      : `<p>${TEXTS.noReadingsYet}</p>`}`;
   modal.showModal();
 }

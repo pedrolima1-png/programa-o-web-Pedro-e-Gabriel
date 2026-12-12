@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reading Tracker</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-content">
+      <h1>Reading Tracker</h1>
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <button type="button" class="nav-btn active" data-view="log">Reading Log</button>
+        <button type="button" class="nav-btn" data-view="books">Books</button>
+        <button type="button" class="nav-btn" data-view="authors">Authors</button>
+      </nav>
+      <button type="button" id="btn-reset-data" class="btn btn-danger-outline">Reset Data</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="global-alert" class="alert hidden" role="alert"></div>
+
+    <section id="view-log" class="view-section">
+      <div class="section-header">
+        <h2>Reading Log</h2>
+        <button type="button" id="btn-new-reading" class="btn btn-primary">+ Add Reading</button>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th data-sort="title" class="sortable">Title</th>
+              <th data-sort="authors" class="sortable">Authors</th>
+              <th data-sort="status" class="sortable">Status</th>
+              <th data-sort="yearRead" class="sortable">Year Read</th>
+              <th data-sort="grade" class="sortable">Grade</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-readings"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-books" class="view-section hidden">
+      <div class="section-header">
+        <h2>Books</h2>
+        <button type="button" id="btn-new-book" class="btn btn-primary">+ Add Book</button>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead><tr><th>Title</th><th>Authors</th><th>Year</th><th>Classification</th><th>Themes</th><th>Readings</th><th>Actions</th></tr></thead>
+          <tbody id="tbody-books"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-authors" class="view-section hidden">
+      <div class="section-header">
+        <h2>Authors</h2>
+        <button type="button" id="btn-new-author" class="btn btn-primary">+ Add Author</button>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead><tr><th>Name</th><th>Nationality</th><th>Birth Date</th><th>Death Date</th><th>Actions</th></tr></thead>
+          <tbody id="tbody-authors"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="modal-author" class="modal">
+    <form id="form-author" novalidate>
+      <div class="modal-header"><h3 id="modal-author-title">Add Author</h3><button type="button" class="btn-close" data-close="modal-author">&times;</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="author-id">
+        <div class="form-group"><label for="author-name">Name *</label><input type="text" id="author-name" required><span class="error-msg" id="err-author-name"></span></div>
+        <div class="form-group"><label for="author-country">Nationality</label><select id="author-country"></select><span class="error-msg" id="err-author-countryId"></span></div>
+        <div class="form-row">
+          <div class="form-group"><label for="author-birth">Birth Date</label><input type="date" id="author-birth"><span class="error-msg" id="err-author-birthDate"></span></div>
+          <div class="form-group"><label for="author-death">Death Date</label><input type="date" id="author-death"><span class="error-msg" id="err-author-deathDate"></span></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close="modal-author">Cancel</button><button type="submit" class="btn btn-primary">Save Author</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-book" class="modal modal-lg">
+    <form id="form-book" novalidate>
+      <div class="modal-header"><h3 id="modal-book-title">Add Book</h3><button type="button" class="btn-close" data-close="modal-book">&times;</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="book-id">
+        <div class="form-group"><label for="book-title">Title *</label><input type="text" id="book-title" required><span class="error-msg" id="err-book-title"></span></div>
+        <div class="form-group"><label for="book-authors">Authors</label><select id="book-authors" multiple size="4"></select><span class="error-msg" id="err-book-authorIds"></span></div>
+        <div class="form-row">
+          <div class="form-group"><label for="book-year">Original Publication Year</label><input type="number" id="book-year" placeholder="1946 or -429"><span class="error-msg" id="err-book-publicationYear"></span></div>
+          <div class="form-group"><label for="book-form">Form</label><select id="book-form"></select><span class="error-msg" id="err-book-form"></span></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="book-mode">Mode</label><select id="book-mode"></select><span class="error-msg" id="err-book-mode"></span></div>
+          <div class="form-group"><label for="book-content">Content</label><select id="book-content"></select><span class="error-msg" id="err-book-content"></span></div>
+        </div>
+        <div class="form-group">
+          <label for="book-themes">Themes</label><select id="book-themes" multiple size="3"></select>
+          <div class="inline-add"><input type="text" id="new-theme-name" placeholder="New theme name..."><button type="button" id="btn-add-theme" class="btn btn-secondary">Add Theme</button></div>
+          <span class="error-msg" id="err-book-themeIds"></span>
+        </div>
+        <fieldset id="first-reading-section" class="fieldset-box">
+          <legend><label class="checkbox-label"><input type="checkbox" id="include-first-reading" checked> Log a reading with this book</label></legend>
+          <div id="first-reading-fields">
+            <div class="form-row">
+              <div class="form-group"><label for="init-reading-status">Status *</label><select id="init-reading-status"></select><span class="error-msg" id="err-init-status"></span></div>
+              <div class="form-group"><label for="init-reading-year">Year Read</label><input type="number" id="init-reading-year"><span class="error-msg" id="err-init-yearRead"></span></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="init-reading-grade">Grade</label><input type="number" id="init-reading-grade" step="0.5" min="0" max="10"><span class="error-msg" id="err-init-grade"></span></div>
+              <div class="form-group"><label for="init-reading-priority">Priority</label><select id="init-reading-priority"></select><span class="error-msg" id="err-init-priority"></span></div>
+            </div>
+            <div class="form-group"><label for="init-reading-rec">Recommended By</label><input type="text" id="init-reading-rec"><span class="error-msg" id="err-init-recommendedBy"></span></div>
+            <div class="form-group"><label for="init-reading-notes">Notes</label><textarea id="init-reading-notes" rows="2"></textarea><span class="error-msg" id="err-init-notes"></span></div>
+          </div>
+        </fieldset>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close="modal-book">Cancel</button><button type="submit" class="btn btn-primary">Save Book</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-reading" class="modal">
+    <form id="form-reading" novalidate>
+      <div class="modal-header"><h3 id="modal-reading-title">Add Reading</h3><button type="button" class="btn-close" data-close="modal-reading">&times;</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="reading-id">
+        <div class="form-group"><label for="reading-book">Book *</label><select id="reading-book" required></select><span class="error-msg" id="err-reading-bookId"></span></div>
+        <div class="form-row">
+          <div class="form-group"><label for="reading-status">Status *</label><select id="reading-status" required></select><span class="error-msg" id="err-reading-status"></span></div>
+          <div class="form-group"><label for="reading-year">Year Read</label><input type="number" id="reading-year"><span class="error-msg" id="err-reading-yearRead"></span></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="reading-grade">Grade</label><input type="number" id="reading-grade" step="0.5" min="0" max="10"><span class="error-msg" id="err-reading-grade"></span></div>
+          <div class="form-group"><label for="reading-priority">Priority</label><select id="reading-priority"></select><span class="error-msg" id="err-reading-priority"></span></div>
+        </div>
+        <div class="form-group"><label for="reading-rec">Recommended By</label><input type="text" id="reading-rec"><span class="error-msg" id="err-reading-recommendedBy"></span></div>
+        <div class="form-group"><label for="reading-notes">Notes</label><textarea id="reading-notes" rows="3"></textarea><span class="error-msg" id="err-reading-notes"></span></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-close="modal-reading">Cancel</button><button type="submit" class="btn btn-primary">Save Reading</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="modal-book-details" class="modal modal-lg">
+    <div class="modal-header"><h3 id="details-book-title">Book Details</h3><button type="button" class="btn-close" data-close="modal-book-details">&times;</button></div>
+    <div class="modal-body" id="details-book-body"></div>
+    <div class="modal-footer"><button type="button" id="btn-details-add-reading" class="btn btn-primary">+ Add Reading</button><button type="button" class="btn btn-secondary" data-close="modal-book-details">Close</button></div>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
